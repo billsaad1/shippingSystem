@@ -75,16 +75,17 @@ void main() {
         weight: '137,640KG إجمالي البضاعة: 137.64 طن',
         weightUnit: 'طن',
         currency: 'USD',
+        paymentDetails: 'بن حدير للصرافة - حساب USD',
         chargeLines: [
           ChargeLine(
-            payee: 'أجور شحن حاويات 40 قدم',
-            description: 'أجور شحن حاويات 40 قدم 2 × \$ 8,621.00',
-            amount: '17242.00',
+            description: 'أجور شحن حاويات 40 قدم (40HC)',
+            quantity: '2',
+            unitPrice: '8621.00',
           ),
           ChargeLine(
-            payee: 'أجور شحن حاويات 20 قدم',
-            description: 'أجور شحن حاويات 20 قدم 3 × \$ 5,921.00',
-            amount: '17763.00',
+            description: 'أجور شحن حاويات 20 قدم (20ST)',
+            quantity: '3',
+            unitPrice: '5921.00',
           ),
         ],
       ),
@@ -109,6 +110,27 @@ void main() {
     await File(
       '${Directory.systemTemp.path}${Platform.pathSeparator}shipping-system-invoice-test.pdf',
     ).writeAsBytes(bytes);
+  });
+
+  test('generates invoice PDF with cleared paymentDetails cleanly', () async {
+    final bytes = await PdfService.invoice(
+      const ShippingInvoice(
+        invoiceNumber: '2026-0030',
+        invoiceDate: '25/12/2026',
+        customerName: 'Test Customer',
+        currency: 'USD',
+        paymentDetails: '',
+        chargeLines: [
+          ChargeLine(
+            description: 'Shipping fee',
+            quantity: '1',
+            unitPrice: '1500.00',
+          ),
+        ],
+      ),
+    );
+    expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+    expect(bytes.length, greaterThan(1000));
   });
 
   test('generates a landscape receipt PDF', () async {

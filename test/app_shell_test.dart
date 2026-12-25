@@ -44,8 +44,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('بيانات الفاتورة'), findsOneWidget);
 
-    Future<void> enterField(String key, String value) async {
-      final finder = find.byKey(ValueKey(key));
+    Future<void> enterByKey(Key key, String value) async {
+      final finder = find.byKey(key);
       await tester.ensureVisible(finder);
       await tester.enterText(finder, value);
     }
@@ -53,14 +53,32 @@ void main() {
     TextFormField field(String key) =>
         tester.widget<TextFormField>(find.byKey(ValueKey(key)));
 
-    await enterField('invoice-field-رقم الفاتورة', 'LINK-TEST-1');
-    await enterField('invoice-field-اسم العميل', 'عميل الربط');
-    await enterField('invoice-field-اسم المستحق', 'أجور الشحن');
-    await enterField('invoice-field-المبلغ', '123.50');
+    await enterByKey(const ValueKey('invoice-field-رقم الفاتورة'), 'LINK-TEST-1');
+    await enterByKey(const ValueKey('invoice-field-اسم العميل'), 'عميل الربط');
+    await enterByKey(const ValueKey('invoice-line-description-0'), 'أجور الشحن');
+    await enterByKey(const ValueKey('invoice-line-qty-0'), '2');
+    await enterByKey(const ValueKey('invoice-line-unitPrice-0'), '61.75');
+    await enterByKey(
+      const ValueKey('invoice-field-بيانات السداد'),
+      'بنك تجريبي - حساب USD',
+    );
+    await tester.pump();
     expect(field('invoice-field-رقم الفاتورة').controller?.text, 'LINK-TEST-1');
     expect(field('invoice-field-اسم العميل').controller?.text, 'عميل الربط');
-    expect(field('invoice-field-اسم المستحق').controller?.text, 'أجور الشحن');
-    expect(field('invoice-field-المبلغ').controller?.text, '123.50');
+    expect(
+      field('invoice-line-description-0').controller?.text,
+      'أجور الشحن',
+    );
+    expect(field('invoice-line-qty-0').controller?.text, '2');
+    expect(field('invoice-line-unitPrice-0').controller?.text, '61.75');
+    expect(
+      field('invoice-line-total-0-123.50').initialValue,
+      '123.50',
+    );
+    expect(
+      field('invoice-field-بيانات السداد').controller?.text,
+      'بنك تجريبي - حساب USD',
+    );
     final createReceipt = find.widgetWithText(
       OutlinedButton,
       'إنشاء سند من الفاتورة',

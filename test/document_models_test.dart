@@ -6,29 +6,40 @@ import 'package:shipping_system/services/amount_to_words.dart';
 
 void main() {
   group('ShippingInvoice', () {
-    test('calculates subtotal and total after discount', () {
+    test('calculates line totals, subtotal and total after discount', () {
       const invoice = ShippingInvoice(
         chargeLines: [
-          ChargeLine(payee: 'أجور شحن', description: 'حاوية', amount: '120.00'),
-          ChargeLine(payee: 'رسوم', description: 'مناولة', amount: '30'),
+          ChargeLine(
+            description: 'أجور شحن حاويات 40 قدم (40HC)',
+            quantity: '2',
+            unitPrice: '8621.00',
+          ),
+          ChargeLine(
+            description: 'أجور شحن حاويات 20 قدم (20ST)',
+            quantity: '3',
+            unitPrice: '5921.00',
+          ),
         ],
         discount: '5.00',
       );
 
-      expect(invoice.subtotal, 150);
-      expect(invoice.total, 145);
+      expect(invoice.chargeLines[0].numericAmount, 17242);
+      expect(invoice.chargeLines[1].numericAmount, 17763);
+      expect(invoice.subtotal, 35005);
+      expect(invoice.total, 35000);
     });
 
-    test('round-trips invoice and charge lines through JSON', () {
+    test('round-trips invoice, charge lines and paymentDetails through JSON', () {
       const invoice = ShippingInvoice(
         invoiceNumber: '878',
         invoiceDate: '03/11/2026',
         customerName: 'عميل تجريبي',
+        paymentDetails: 'بنك الكريمي | حساب USD',
         chargeLines: [
           ChargeLine(
-            payee: 'أجور شحن',
-            description: 'حاوية',
-            amount: '34484.00',
+            description: 'أجور شحن حاوية',
+            quantity: '2',
+            unitPrice: '17242.00',
           ),
         ],
       );
@@ -39,8 +50,35 @@ void main() {
 
       expect(restored.invoiceNumber, invoice.invoiceNumber);
       expect(restored.customerName, invoice.customerName);
-      expect(restored.chargeLines.single.payee, 'أجور شحن');
+      expect(restored.paymentDetails, 'بنك الكريمي | حساب USD');
+      expect(restored.chargeLines.single.description, 'أجور شحن حاوية');
+      expect(restored.chargeLines.single.quantity, '2');
+      expect(restored.chargeLines.single.unitPrice, '17242.00');
       expect(restored.total, 34484);
+
+      final cleared = ShippingInvoice.fromJson({
+        ...decoded,
+        'paymentDetails': '',
+      });
+      expect(cleared.paymentDetails, '');
+
+      final inherited = ShippingInvoice.fromJson({
+        ...decoded,
+        'paymentDetails': null,
+      });
+      expect(inherited.paymentDetails, isNull);
+    });
+
+    test('falls back cleanly for legacy ChargeLine JSON with amount only', () {
+      final restored = ChargeLine.fromJson({
+        'description': 'رسوم قديمة',
+        'amount': '50.00',
+      });
+
+      expect(restored.description, 'رسوم قديمة');
+      expect(restored.quantity, '1');
+      expect(restored.unitPrice, '50.00');
+      expect(restored.numericAmount, 50);
     });
   });
 

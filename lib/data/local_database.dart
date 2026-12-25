@@ -932,7 +932,7 @@ class LocalDatabase {
   static int _invoiceTotalMinor(ShippingInvoice invoice) {
     final subtotal = invoice.chargeLines.fold<int>(
       0,
-      (sum, line) => sum + (MoneyMinorUnits.tryParse(line.amount) ?? 0),
+      (sum, line) => sum + line.amountMinor,
     );
     final discount = MoneyMinorUnits.tryParse(invoice.discount) ?? 0;
     final total = subtotal - discount;

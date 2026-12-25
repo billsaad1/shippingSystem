@@ -34,14 +34,14 @@ void main() {
             customerNumber: 'C-100',
             chargeLines: [
               ChargeLine(
-                payee: 'الشحن',
                 description: 'رسوم شحن',
-                amount: '70.25',
+                quantity: '1',
+                unitPrice: '70.25',
               ),
               ChargeLine(
-                payee: 'الميناء',
                 description: 'مناولة',
-                amount: '35.50',
+                quantity: '1',
+                unitPrice: '35.50',
               ),
             ],
             discount: '5.75',
@@ -103,7 +103,7 @@ void main() {
           currency: 'USD',
           customerName: 'عميل بعملتين',
           customerNumber: 'C-2',
-          chargeLines: [ChargeLine(amount: '12.34')],
+          chargeLines: [ChargeLine(unitPrice: '12.34')],
         ),
       );
       await database.saveInvoice(
@@ -114,7 +114,7 @@ void main() {
           customerName: 'عميل بعملتين',
           customerNumber: 'C-2',
           customerId: customerId,
-          chargeLines: const [ChargeLine(amount: '200.00')],
+          chargeLines: const [ChargeLine(unitPrice: '200.00')],
         ),
       );
       await database.saveReceipt(
@@ -178,7 +178,7 @@ void main() {
       currency: 'USD',
       customerName: 'عميل قديم',
       customerNumber: 'OLD-7',
-      chargeLines: [ChargeLine(amount: '250.00')],
+      chargeLines: [ChargeLine(unitPrice: '250.00')],
     );
     final oldReceipt = const ReceiptVoucher(
       receiptNumber: 'OLD-R-1',

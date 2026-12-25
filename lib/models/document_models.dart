@@ -1,3 +1,5 @@
+import '../services/money_minor_units.dart';
+
 class CompanyProfile {
   const CompanyProfile({
     this.arabicName = '',
@@ -124,25 +126,48 @@ class CompanyProfile {
 }
 
 class ChargeLine {
-  const ChargeLine({this.payee = '', this.description = '', this.amount = ''});
+  const ChargeLine({
+    this.description = '',
+    this.quantity = '1',
+    this.unitPrice = '',
+  });
 
-  final String payee;
   final String description;
-  final String amount;
+  final String quantity;
+  final String unitPrice;
 
-  double get numericAmount => parseAmount(amount);
+  double get numericQuantity => parseAmount(quantity);
+
+  double get numericUnitPrice => parseAmount(unitPrice);
+
+  int get amountMinor {
+    final qty = numericQuantity;
+    final unitMinor = MoneyMinorUnits.tryParse(unitPrice);
+    if (unitMinor != null) {
+      return (qty * unitMinor).round();
+    }
+    return (qty * numericUnitPrice * 100).round();
+  }
+
+  double get numericAmount => amountMinor / 100.0;
 
   Map<String, Object?> toJson() => {
-    'payee': payee,
     'description': description,
-    'amount': amount,
+    'quantity': quantity,
+    'unitPrice': unitPrice,
+    'amount': numericAmount.toStringAsFixed(2),
   };
 
-  factory ChargeLine.fromJson(Map<String, dynamic> json) => ChargeLine(
-    payee: json['payee'] as String? ?? '',
-    description: json['description'] as String? ?? '',
-    amount: json['amount'] as String? ?? '',
-  );
+  factory ChargeLine.fromJson(Map<String, dynamic> json) {
+    final hasUnitPrice = json.containsKey('unitPrice');
+    return ChargeLine(
+      description: json['description'] as String? ?? '',
+      quantity: hasUnitPrice ? (json['quantity'] as String? ?? '1') : '1',
+      unitPrice: hasUnitPrice
+          ? (json['unitPrice'] as String? ?? '')
+          : (json['amount'] as String? ?? ''),
+    );
+  }
 }
 
 class ShippingInvoice {
@@ -166,6 +191,7 @@ class ShippingInvoice {
     this.weightUnit = 'طن',
     this.chargeLines = const [],
     this.discount = '',
+    this.paymentDetails,
   });
 
   final String invoiceNumber;
@@ -187,6 +213,7 @@ class ShippingInvoice {
   final String weightUnit;
   final List<ChargeLine> chargeLines;
   final String discount;
+  final String? paymentDetails;
 
   double get subtotal =>
       chargeLines.fold<double>(0, (total, line) => total + line.numericAmount);
@@ -216,6 +243,7 @@ class ShippingInvoice {
     'weightUnit': weightUnit,
     'chargeLines': chargeLines.map((line) => line.toJson()).toList(),
     'discount': discount,
+    'paymentDetails': paymentDetails,
   };
 
   factory ShippingInvoice.fromJson(Map<String, dynamic> json) {
@@ -243,6 +271,7 @@ class ShippingInvoice {
           .map(ChargeLine.fromJson)
           .toList(),
       discount: json['discount'] as String? ?? '',
+      paymentDetails: json['paymentDetails'] as String?,
     );
   }
 }

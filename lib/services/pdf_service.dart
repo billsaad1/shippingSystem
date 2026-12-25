@@ -17,8 +17,6 @@ class PdfService {
   static const _red = PdfColor.fromInt(0xFF9E2A2B);
 
   static const _defaultLogoAsset = 'assets/images/company_mark.png';
-  static const _defaultWebsite = 'www.ceramshipping.com';
-  static const _defaultPaymentDetails = 'بن حدير للصرافة';
   static const _defaultInvoiceSignatureLabel = 'التوقيع والختم / المحاسب';
 
   static final _arabicCharPattern = RegExp(
@@ -103,12 +101,9 @@ class PdfService {
       fontFallback: [assets.latinRegular, assets.latinBold],
     );
 
-    final paymentChannel = isBlankOrNa(profile.paymentDetails)
-        ? _defaultPaymentDetails
-        : profile.paymentDetails.trim();
-    final website = isBlankOrNa(profile.website)
-        ? _defaultWebsite
-        : profile.website.trim();
+    final rawPayment = data.paymentDetails ?? profile.paymentDetails;
+    final paymentChannel = isBlankOrNa(rawPayment) ? '' : rawPayment.trim();
+    final website = isBlankOrNa(profile.website) ? '' : profile.website.trim();
     final signatureLabel = isBlankOrNa(profile.invoiceSignatureLabel)
         ? _defaultInvoiceSignatureLabel
         : profile.invoiceSignatureLabel.trim();
@@ -913,10 +908,11 @@ class PdfService {
       pw.TableRow(
         decoration: const pw.BoxDecoration(color: _navy),
         children: [
-          _tableHeaderCell('المبلغ', assets),
-          _tableHeaderCell('البيان', assets),
-          _tableHeaderCell('اسم المستحق', assets),
-          _tableHeaderCell('رقم المستحق', assets),
+          _tableHeaderCell('الإجمالي', assets),
+          _tableHeaderCell('سعر الوحدة', assets),
+          _tableHeaderCell('الكمية', assets),
+          _tableHeaderCell('البيان / الوصف', assets),
+          _tableHeaderCell('م', assets),
         ],
       ),
     ];
@@ -937,14 +933,19 @@ class PdfService {
               bold: true,
             ),
             _tableDataCell(
-              displayOrDash(line.description),
+              _formatAmount(line.numericUnitPrice),
               assets,
-              align: pw.TextAlign.center,
+              forceLtr: true,
             ),
             _tableDataCell(
-              displayOrDash(line.payee),
+              _formatQuantity(line.numericQuantity),
               assets,
-              align: pw.TextAlign.center,
+              forceLtr: true,
+            ),
+            _tableDataCell(
+              displayOrDash(line.description),
+              assets,
+              align: pw.TextAlign.right,
             ),
             _tableDataCell('${index + 1}', assets, forceLtr: true),
           ],
@@ -961,10 +962,11 @@ class PdfService {
         verticalInside: const pw.BorderSide(color: _borderGrey, width: 0.5),
       ),
       columnWidths: const {
-        0: pw.FlexColumnWidth(1.3),
-        1: pw.FlexColumnWidth(3.5),
-        2: pw.FlexColumnWidth(2.2),
-        3: pw.FlexColumnWidth(0.9),
+        0: pw.FlexColumnWidth(1.35),
+        1: pw.FlexColumnWidth(1.30),
+        2: pw.FlexColumnWidth(0.90),
+        3: pw.FlexColumnWidth(3.85),
+        4: pw.FlexColumnWidth(0.60),
       },
       children: rows,
     );
@@ -1126,24 +1128,28 @@ class PdfService {
               children: [
                 pw.Row(
                   children: [
-                    _text(
-                      'بيانات السداد:',
-                      assets,
-                      size: 8.6,
-                      bold: true,
-                      color: _navy,
-                    ),
-                    pw.SizedBox(width: 4),
-                    _textValue(
-                      paymentChannel,
-                      assets,
-                      size: 8.6,
-                      bold: true,
-                      color: PdfColors.black,
-                    ),
-                    pw.SizedBox(width: 6),
-                    _textLtr('|', assets, size: 8.6, color: _borderGrey),
-                    pw.SizedBox(width: 6),
+                    if (paymentChannel.isNotEmpty) ...[
+                      _text(
+                        'بيانات السداد:',
+                        assets,
+                        size: 8.6,
+                        bold: true,
+                        color: _navy,
+                      ),
+                      pw.SizedBox(width: 4),
+                      pw.Flexible(
+                        child: _textValue(
+                          paymentChannel,
+                          assets,
+                          size: 8.6,
+                          bold: true,
+                          color: PdfColors.black,
+                        ),
+                      ),
+                      pw.SizedBox(width: 6),
+                      _textLtr('|', assets, size: 8.6, color: _borderGrey),
+                      pw.SizedBox(width: 6),
+                    ],
                     _text(
                       'العملة:',
                       assets,
@@ -1163,26 +1169,28 @@ class PdfService {
                     ),
                   ],
                 ),
-                pw.SizedBox(height: 4),
-                pw.Row(
-                  children: [
-                    _text(
-                      'الموقع الإلكتروني:',
-                      assets,
-                      size: 8.4,
-                      bold: true,
-                      color: _navy,
-                    ),
-                    pw.SizedBox(width: 4),
-                    _textLtr(
-                      website,
-                      assets,
-                      size: 8.4,
-                      bold: true,
-                      color: _navySoft,
-                    ),
-                  ],
-                ),
+                if (website.isNotEmpty) ...[
+                  pw.SizedBox(height: 4),
+                  pw.Row(
+                    children: [
+                      _text(
+                        'الموقع الإلكتروني:',
+                        assets,
+                        size: 8.4,
+                        bold: true,
+                        color: _navy,
+                      ),
+                      pw.SizedBox(width: 4),
+                      _textLtr(
+                        website,
+                        assets,
+                        size: 8.4,
+                        bold: true,
+                        color: _navySoft,
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -1340,28 +1348,50 @@ class PdfService {
     final arabicFont = bold ? assets.bold : assets.regular;
     final latinFont = bold ? assets.latinBold : assets.latinRegular;
 
-    final children = runs.map((run) {
+    final children = <pw.InlineSpan>[];
+    var needSpaceBeforeNext = false;
+    for (final run in runs) {
+      final hasLeadingSpace =
+          run.text.isNotEmpty && run.text.trimLeft().length != run.text.length;
+      final hasTrailingSpace =
+          run.text.isNotEmpty && run.text.trimRight().length != run.text.length;
+      final trimmed = run.text.trim();
+      if (trimmed.isEmpty) {
+        if (children.isNotEmpty) {
+          needSpaceBeforeNext = true;
+        }
+        continue;
+      }
+      if (children.isNotEmpty && (needSpaceBeforeNext || hasLeadingSpace)) {
+        children.add(pw.WidgetSpan(child: pw.SizedBox(width: size * 0.34)));
+      }
       if (run.isLtr) {
-        return pw.TextSpan(
-          text: run.text,
-          style: pw.TextStyle(
-            font: latinFont,
-            fontFallback: [arabicFont],
-            fontSize: size,
-            color: textColor,
+        children.add(
+          pw.TextSpan(
+            text: trimmed,
+            style: pw.TextStyle(
+              font: latinFont,
+              fontFallback: [arabicFont],
+              fontSize: size,
+              color: textColor,
+            ),
+          ),
+        );
+      } else {
+        children.add(
+          pw.TextSpan(
+            text: _mirrorBrackets(trimmed),
+            style: pw.TextStyle(
+              font: arabicFont,
+              fontFallback: [latinFont],
+              fontSize: size,
+              color: textColor,
+            ),
           ),
         );
       }
-      return pw.TextSpan(
-        text: _mirrorBrackets(run.text),
-        style: pw.TextStyle(
-          font: arabicFont,
-          fontFallback: [latinFont],
-          fontSize: size,
-          color: textColor,
-        ),
-      );
-    }).toList();
+      needSpaceBeforeNext = hasTrailingSpace;
+    }
 
     return pw.RichText(
       textDirection: pw.TextDirection.rtl,
@@ -1417,6 +1447,30 @@ class PdfService {
       (_) => ',',
     );
     return '${negative ? '-' : ''}$grouped.${parts[1]}';
+  }
+
+  static String _formatQuantity(double value) {
+    if (value == value.roundToDouble()) {
+      final intValue = value.round();
+      final negative = intValue < 0;
+      final digits = intValue.abs().toString();
+      final grouped = digits.replaceAllMapped(
+        RegExp(r'\B(?=(\d{3})+(?!\d))'),
+        (_) => ',',
+      );
+      return '${negative ? '-' : ''}$grouped';
+    }
+    final fixed = value.toStringAsFixed(4).replaceFirst(RegExp(r'\.?0+$'), '');
+    final parts = fixed.split('.');
+    final negative = parts[0].startsWith('-');
+    final digits = negative ? parts[0].substring(1) : parts[0];
+    final grouped = digits.replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => ',',
+    );
+    return parts.length == 1
+        ? '${negative ? '-' : ''}$grouped'
+        : '${negative ? '-' : ''}$grouped.${parts[1]}';
   }
 
   static String _currencyCode(String currency) =>

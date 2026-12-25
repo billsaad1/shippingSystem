@@ -12,11 +12,13 @@ import 'customer_accounts_screen.dart';
 class InvoiceFormScreen extends StatefulWidget {
   const InvoiceFormScreen({
     required this.database,
+    this.defaultPaymentDetails = '',
     this.onCreateReceipt,
     super.key,
   });
 
   final LocalDatabase database;
+  final String defaultPaymentDetails;
   final ValueChanged<ShippingInvoice>? onCreateReceipt;
 
   @override
@@ -30,6 +32,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   String _currency = 'USD';
   int? _customerId;
   bool _busy = false;
+  bool _paymentDetailsEdited = false;
 
   @override
   void initState() {
@@ -51,14 +54,39 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       'weight',
       'weightUnit',
       'discount',
+      'paymentDetails',
     ]) {
       _fields[key] = TextEditingController();
     }
     _fields['invoiceDate']!.text = _today();
     _fields['weightUnit']!.text = 'طن';
+    _fields['paymentDetails']!.text = widget.defaultPaymentDetails;
+    if (widget.defaultPaymentDetails.isEmpty) {
+      _loadDefaultPaymentDetails();
+    }
     _addCharge();
     for (final controller in _fields.values) {
       controller.addListener(_refresh);
+    }
+  }
+
+  Future<void> _loadDefaultPaymentDetails() async {
+    try {
+      final profile = await widget.database.getCompanyProfile();
+      if (mounted && !_paymentDetailsEdited) {
+        _fields['paymentDetails']!.text = profile.paymentDetails;
+      }
+    } catch (_) {
+      // Leave payment details blank if settings cannot be read yet.
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant InvoiceFormScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.defaultPaymentDetails != oldWidget.defaultPaymentDetails &&
+        !_paymentDetailsEdited) {
+      _fields['paymentDetails']!.text = widget.defaultPaymentDetails;
     }
   }
 
@@ -68,9 +96,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
 
   void _addCharge() {
     final charge = _ChargeEditors();
-    charge.payee.addListener(_refresh);
     charge.description.addListener(_refresh);
-    charge.amount.addListener(_refresh);
+    charge.quantity.addListener(_refresh);
+    charge.unitPrice.addListener(_refresh);
     _charges.add(charge);
     if (mounted) setState(() {});
   }
@@ -107,13 +135,14 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     chargeLines: _charges
         .map(
           (line) => ChargeLine(
-            payee: line.payee.text.trim(),
             description: line.description.text.trim(),
-            amount: line.amount.text.trim(),
+            quantity: line.quantity.text.trim(),
+            unitPrice: line.unitPrice.text.trim(),
           ),
         )
         .toList(),
     discount: _value('discount'),
+    paymentDetails: _value('paymentDetails'),
   );
 
   String _value(String key) => _fields[key]!.text.trim();
@@ -184,6 +213,11 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     }
     _fields['invoiceDate']!.text = _today();
     _fields['weightUnit']!.text = 'طن';
+    _paymentDetailsEdited = false;
+    _fields['paymentDetails']!.text = widget.defaultPaymentDetails;
+    if (widget.defaultPaymentDetails.isEmpty) {
+      _loadDefaultPaymentDetails();
+    }
     for (final line in _charges) {
       line.dispose();
     }
@@ -275,7 +309,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       'weight': data.weight,
       'weightUnit': data.weightUnit,
       'discount': data.discount,
+      'paymentDetails': data.paymentDetails ?? widget.defaultPaymentDetails,
     };
+    _paymentDetailsEdited = data.paymentDetails != null;
     for (final entry in values.entries) {
       _fields[entry.key]!.text = entry.value;
     }
@@ -287,9 +323,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       ..addAll(data.chargeLines.map(_ChargeEditors.fromLine));
     if (_charges.isEmpty) _addCharge();
     for (final charge in _charges) {
-      charge.payee.addListener(_refresh);
       charge.description.addListener(_refresh);
-      charge.amount.addListener(_refresh);
+      charge.quantity.addListener(_refresh);
+      charge.unitPrice.addListener(_refresh);
     }
     setState(() {
       _currency = data.currency;
@@ -355,8 +391,18 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
               title: 'البيانات الأساسية',
               icon: Icons.description_outlined,
               child: _formGrid([
-                _input('رقم الفاتورة', 'invoiceNumber', required: true),
-                _input('تاريخ الفاتورة', 'invoiceDate', required: true),
+                _input(
+                  'رقم الفاتورة',
+                  'invoiceNumber',
+                  required: true,
+                  ltr: true,
+                ),
+                _input(
+                  'تاريخ الفاتورة',
+                  'invoiceDate',
+                  required: true,
+                  ltr: true,
+                ),
                 _currencyDropdown(
                   _currency,
                   (value) => setState(() => _currency = value),
@@ -367,10 +413,10 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
               title: 'بيانات الشحنة',
               icon: Icons.local_shipping_outlined,
               child: _formGrid([
-                _input('رقم البوليصة', 'billOfLadingNumber'),
+                _input('رقم البوليصة', 'billOfLadingNumber', ltr: true),
                 _input('طريقة الإفراج / أمر التسليم', 'releaseMethod'),
-                _input('اسم وسيلة النقل', 'transportName'),
-                _input('رقم الرحلة', 'voyageNumber'),
+                _input('اسم وسيلة النقل', 'transportName', ltr: true),
+                _input('رقم الرحلة', 'voyageNumber', ltr: true),
                 _input('ميناء الشحن', 'portOfLoading'),
                 _input('ميناء التفريغ', 'portOfDischarge'),
                 _input('تاريخ الوصول', 'arrivalDate'),
@@ -394,17 +440,12 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                 _input(
                   'رقم العميل',
                   'customerNumber',
+                  ltr: true,
                   onChanged: (_) => _customerId = null,
                 ),
                 _input('عدد الحاويات', 'containerCount'),
-                _input('الكمية', 'quantity', keyboard: TextInputType.number),
-                _input(
-                  'الوزن',
-                  'weight',
-                  keyboard: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                ),
+                _input('الكمية', 'quantity'),
+                _input('الوزن', 'weight'),
                 _input('وحدة الوزن', 'weightUnit'),
               ]),
             ),
@@ -425,6 +466,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                     _input(
                       'الخصم',
                       'discount',
+                      ltr: true,
                       keyboard: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
@@ -447,6 +489,14 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 14),
+                  _controllerField(
+                    'بيانات السداد',
+                    _fields['paymentDetails']!,
+                    helperText:
+                        'يمكنك تعديل بيانات السداد لهذه الفاتورة أو تركها فارغة لإخفائها',
+                    onChanged: (_) => _paymentDetailsEdited = true,
+                  ),
                 ],
               ),
             ),
@@ -458,31 +508,56 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   }
 
   Widget _chargeEditor(_ChargeEditors line, int index) {
+    final lineAmount = ChargeLine(
+      description: line.description.text.trim(),
+      quantity: line.quantity.text.trim(),
+      unitPrice: line.unitPrice.text.trim(),
+    ).numericAmount;
+    final formattedTotal = _money(lineAmount);
     return Padding(
       padding: const EdgeInsets.only(bottom: 9),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            flex: 2,
+            flex: 4,
             child: _controllerField(
-              'اسم المستحق',
-              line.payee,
+              'البيان / الوصف',
+              line.description,
+              fieldKey: ValueKey('invoice-line-description-$index'),
               required: index == 0,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            flex: 4,
-            child: _controllerField('البيان', line.description),
+            flex: 1,
+            child: _controllerField(
+              'الكمية',
+              line.quantity,
+              fieldKey: ValueKey('invoice-line-qty-$index'),
+              ltr: true,
+              keyboard: const TextInputType.numberWithOptions(decimal: true),
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
             flex: 2,
             child: _controllerField(
-              'المبلغ',
-              line.amount,
+              'سعر الوحدة',
+              line.unitPrice,
+              fieldKey: ValueKey('invoice-line-unitPrice-$index'),
+              ltr: true,
               keyboard: const TextInputType.numberWithOptions(decimal: true),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: _readOnlyValue(
+              'الإجمالي',
+              formattedTotal,
+              fieldKey: ValueKey('invoice-line-total-$index-$formattedTotal'),
+              emphasize: true,
             ),
           ),
           IconButton(
@@ -506,12 +581,14 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     String label,
     String key, {
     bool required = false,
+    bool ltr = false,
     TextInputType? keyboard,
     ValueChanged<String>? onChanged,
   }) => _controllerField(
     label,
     _fields[key]!,
     required: required,
+    ltr: ltr,
     keyboard: keyboard,
     onChanged: onChanged,
   );
@@ -519,40 +596,50 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   Widget _controllerField(
     String label,
     TextEditingController controller, {
+    Key? fieldKey,
     bool required = false,
+    bool ltr = false,
+    String? helperText,
     TextInputType? keyboard,
     ValueChanged<String>? onChanged,
   }) => TextFormField(
-    key: ValueKey('invoice-field-$label'),
+    key: fieldKey ?? ValueKey('invoice-field-$label'),
     controller: controller,
     keyboardType: keyboard,
     onChanged: onChanged,
+    textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
     textAlign: TextAlign.right,
-    decoration: InputDecoration(labelText: label),
+    decoration: InputDecoration(labelText: label, helperText: helperText),
     validator: required
         ? (value) =>
               value == null || value.trim().isEmpty ? 'هذا الحقل مطلوب' : null
         : null,
   );
 
-  Widget _readOnlyValue(String label, String value, {bool emphasize = false}) =>
-      TextFormField(
-        initialValue: value,
-        readOnly: true,
-        key: ValueKey('$label-$value'),
-        textAlign: TextAlign.right,
-        decoration: InputDecoration(
-          labelText: label,
-          filled: true,
-          fillColor: emphasize
-              ? const Color(0xFFEAF6FC)
-              : const Color(0xFFF6F8FA),
-        ),
-        style: TextStyle(
-          fontWeight: emphasize ? FontWeight.w700 : FontWeight.w500,
-          color: emphasize ? const Color(0xFF0B2545) : null,
-        ),
-      );
+  Widget _readOnlyValue(
+    String label,
+    String value, {
+    Key? fieldKey,
+    bool emphasize = false,
+    bool ltr = true,
+  }) => TextFormField(
+    initialValue: value,
+    readOnly: true,
+    key: fieldKey ?? ValueKey('$label-$value'),
+    textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+    textAlign: TextAlign.right,
+    decoration: InputDecoration(
+      labelText: label,
+      filled: true,
+      fillColor: emphasize
+          ? const Color(0xFFF3F6FA)
+          : const Color(0xFFF6F8FA),
+    ),
+    style: TextStyle(
+      fontWeight: emphasize ? FontWeight.w700 : FontWeight.w500,
+      color: emphasize ? const Color(0xFF0B2545) : null,
+    ),
+  );
 
   Widget _currencyDropdown(String value, ValueChanged<String> onChanged) =>
       DropdownButtonFormField<String>(
@@ -922,9 +1009,9 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
                 label: const Text('اختيار عميل محفوظ'),
               ),
               child: _formGrid([
-                _input('رقم السند', 'receiptNumber', required: true),
-                _input('تاريخ السند', 'receiptDate', required: true),
-                _input('رقم البنك', 'bankNumber'),
+                _input('رقم السند', 'receiptNumber', required: true, ltr: true),
+                _input('تاريخ السند', 'receiptDate', required: true, ltr: true),
+                _input('رقم البنك', 'bankNumber', ltr: true),
                 _input(
                   'استلمنا من (اسم العميل)',
                   'customerName',
@@ -935,6 +1022,7 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
                   'المبلغ بالأرقام',
                   'amount',
                   required: true,
+                  ltr: true,
                   keyboard: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
@@ -955,9 +1043,9 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
               icon: Icons.account_balance_outlined,
               child: _formGrid([
                 _input('اسم البنك', 'bankName'),
-                _input('رقم الشيك', 'chequeNumber'),
-                _input('رقم المرجع', 'referenceNumber'),
-                _input('تاريخ الاستحقاق', 'dueDate'),
+                _input('رقم الشيك', 'chequeNumber', ltr: true),
+                _input('رقم المرجع', 'referenceNumber', ltr: true),
+                _input('تاريخ الاستحقاق', 'dueDate', ltr: true),
               ]),
             ),
             _FormSection(
@@ -1002,12 +1090,14 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
     String label,
     String key, {
     bool required = false,
+    bool ltr = false,
     TextInputType? keyboard,
     ValueChanged<String>? onChanged,
   }) => _controllerInput(
     label,
     _fields[key]!,
     required: required,
+    ltr: ltr,
     keyboard: keyboard,
     onChanged: onChanged,
   );
@@ -1016,6 +1106,7 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
     String label,
     TextEditingController controller, {
     bool required = false,
+    bool ltr = false,
     TextInputType? keyboard,
     int maxLines = 1,
     ValueChanged<String>? onChanged,
@@ -1025,6 +1116,7 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
     keyboardType: keyboard,
     maxLines: maxLines,
     onChanged: onChanged,
+    textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
     textAlign: TextAlign.right,
     decoration: InputDecoration(
       labelText: label,
@@ -1344,23 +1436,23 @@ class _SavedDocumentsDialog<T> extends StatelessWidget {
 
 class _ChargeEditors {
   _ChargeEditors()
-    : payee = TextEditingController(),
-      description = TextEditingController(),
-      amount = TextEditingController();
+    : description = TextEditingController(),
+      quantity = TextEditingController(text: '1'),
+      unitPrice = TextEditingController();
 
   _ChargeEditors.fromLine(ChargeLine line)
-    : payee = TextEditingController(text: line.payee),
-      description = TextEditingController(text: line.description),
-      amount = TextEditingController(text: line.amount);
+    : description = TextEditingController(text: line.description),
+      quantity = TextEditingController(text: line.quantity),
+      unitPrice = TextEditingController(text: line.unitPrice);
 
-  final TextEditingController payee;
   final TextEditingController description;
-  final TextEditingController amount;
+  final TextEditingController quantity;
+  final TextEditingController unitPrice;
 
   void dispose() {
-    payee.dispose();
     description.dispose();
-    amount.dispose();
+    quantity.dispose();
+    unitPrice.dispose();
   }
 }
 
@@ -1372,7 +1464,17 @@ class _DateFormatter {
 }
 
 String _today() => _DateFormatter.today();
-String _money(double amount) => amount.toStringAsFixed(2);
+String _money(double amount) {
+  final fixed = amount.toStringAsFixed(2);
+  final parts = fixed.split('.');
+  final negative = parts[0].startsWith('-');
+  final digits = negative ? parts[0].substring(1) : parts[0];
+  final grouped = digits.replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
+  return '${negative ? '-' : ''}$grouped.${parts[1]}';
+}
 String _safeName(String value) =>
     value.replaceAll(RegExp(r'[^\w\-]'), '_').trim().isEmpty
     ? 'document'

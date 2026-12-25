@@ -95,6 +95,7 @@ class _AppShellState extends State<AppShell> {
                     children: [
                       InvoiceFormScreen(
                         database: widget.database,
+                        defaultPaymentDetails: _companyProfile.paymentDetails,
                         onCreateReceipt: _createReceiptFromInvoice,
                       ),
                       ReceiptFormScreen(
