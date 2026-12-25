@@ -14,9 +14,13 @@ class CompanyProfile {
     this.englishFax = '',
     this.englishPostBox = '',
     this.englishExtraLine = '',
+    this.email = '',
+    this.website = 'www.ceramshipping.com',
+    this.paymentDetails = 'بن حدير للصرافة',
     this.invoiceTitle = 'فاتورة أجور شحن',
     this.receiptTitle = 'سند قبض - شيك',
     this.logoPath = '',
+    this.invoiceSignatureLabel = 'التوقيع والختم / المحاسب',
     this.signature1Label = 'المستلم',
     this.signature2Label = 'المراجع',
     this.signature3Label = 'مدير الحسابات',
@@ -38,9 +42,13 @@ class CompanyProfile {
   final String englishFax;
   final String englishPostBox;
   final String englishExtraLine;
+  final String email;
+  final String website;
+  final String paymentDetails;
   final String invoiceTitle;
   final String receiptTitle;
   final String logoPath;
+  final String invoiceSignatureLabel;
   final String signature1Label;
   final String signature2Label;
   final String signature3Label;
@@ -66,9 +74,13 @@ class CompanyProfile {
     'englishFax': englishFax,
     'englishPostBox': englishPostBox,
     'englishExtraLine': englishExtraLine,
+    'email': email,
+    'website': website,
+    'paymentDetails': paymentDetails,
     'invoiceTitle': invoiceTitle,
     'receiptTitle': receiptTitle,
     'logoPath': logoPath,
+    'invoiceSignatureLabel': invoiceSignatureLabel,
     'signature1Label': signature1Label,
     'signature2Label': signature2Label,
     'signature3Label': signature3Label,
@@ -94,9 +106,16 @@ class CompanyProfile {
       englishFax: value('englishFax', defaults.englishFax),
       englishPostBox: value('englishPostBox', defaults.englishPostBox),
       englishExtraLine: value('englishExtraLine', defaults.englishExtraLine),
+      email: value('email', defaults.email),
+      website: value('website', defaults.website),
+      paymentDetails: value('paymentDetails', defaults.paymentDetails),
       invoiceTitle: value('invoiceTitle', defaults.invoiceTitle),
       receiptTitle: value('receiptTitle', defaults.receiptTitle),
       logoPath: value('logoPath', defaults.logoPath),
+      invoiceSignatureLabel: value(
+        'invoiceSignatureLabel',
+        defaults.invoiceSignatureLabel,
+      ),
       signature1Label: value('signature1Label', defaults.signature1Label),
       signature2Label: value('signature2Label', defaults.signature2Label),
       signature3Label: value('signature3Label', defaults.signature3Label),
@@ -299,6 +318,19 @@ class ReceiptVoucher {
 }
 
 double parseAmount(String value) {
-  final normalized = value.replaceAll(',', '').trim();
-  return double.tryParse(normalized) ?? 0;
+  final buffer = StringBuffer();
+  for (final rune in value.trim().runes) {
+    if (rune >= 0x0660 && rune <= 0x0669) {
+      buffer.write(String.fromCharCode(0x30 + rune - 0x0660));
+    } else if (rune >= 0x06F0 && rune <= 0x06F9) {
+      buffer.write(String.fromCharCode(0x30 + rune - 0x06F0));
+    } else if (rune == 0x066B) {
+      buffer.write('.');
+    } else if (rune == 0x066C || rune == 0x002C || rune == 0x0020) {
+      continue;
+    } else {
+      buffer.write(String.fromCharCode(rune));
+    }
+  }
+  return double.tryParse(buffer.toString()) ?? 0;
 }

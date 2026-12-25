@@ -3,6 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shipping_system/data/local_database.dart';
 import 'package:shipping_system/main.dart';
 
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() condition, {
+  int maxAttempts = 30,
+}) async {
+  for (var i = 0; i < maxAttempts; i++) {
+    await tester.pump();
+    if (condition()) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+  }
+  await tester.pump();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late LocalDatabase database;
@@ -52,10 +67,12 @@ void main() {
     );
     await tester.ensureVisible(createReceipt);
     await tester.tap(createReceipt);
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    await _pumpUntil(
+      tester,
+      () => tester
+          .widgetList<IndexedStack>(find.byType(IndexedStack))
+          .any((stack) => stack.index == 1),
     );
-    await tester.pump();
     expect(find.text('هذا الحقل مطلوب'), findsNothing);
     expect(
       tester
@@ -80,26 +97,26 @@ void main() {
     );
 
     await tester.tap(find.text('بيانات الشركة'));
-    await tester.pump();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    await _pumpUntil(
+      tester,
+      () => find.text('الترويسة العربية').evaluate().isNotEmpty,
     );
-    await tester.pump();
     expect(find.text('إعدادات الشركة'), findsOneWidget);
     expect(find.text('الترويسة العربية'), findsOneWidget);
+    expect(find.text('التواصل وبيانات السداد'), findsOneWidget);
 
     await tester.tap(find.text('العملاء والحسابات').first);
-    await tester.pump();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    await _pumpUntil(
+      tester,
+      () => find.text('عميل الربط').evaluate().isNotEmpty,
     );
     await tester.pumpAndSettle();
     expect(find.text('عميل الربط'), findsOneWidget);
 
     await tester.tap(find.text('عميل الربط'));
-    await tester.pump();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    await _pumpUntil(
+      tester,
+      () => find.text('كشف حساب عميل الربط').evaluate().isNotEmpty,
     );
     await tester.pumpAndSettle();
     expect(find.text('كشف حساب عميل الربط'), findsOneWidget);

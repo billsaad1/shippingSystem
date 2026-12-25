@@ -80,6 +80,8 @@ class AmountToWordsArabic {
     }
 
     const scales = <String>['', 'ألف', 'مليون', 'مليار'];
+    const dualScales = <String>['', 'ألفان', 'مليونان', 'ملياران'];
+    const pluralScales = <String>['', 'آلاف', 'ملايين', 'مليارات'];
     final groups = <int>[];
     var rest = value;
     while (rest > 0) {
@@ -91,13 +93,19 @@ class AmountToWordsArabic {
     for (var index = groups.length - 1; index >= 0; index--) {
       final group = groups[index];
       if (group == 0) continue;
-      final words = _integer(group);
       if (index == 0) {
-        segments.add(words);
+        segments.add(_integer(group));
       } else {
         final scaleIndex = index < scales.length ? index : scales.length - 1;
-        final scale = scales[scaleIndex];
-        segments.add('$words $scale');
+        if (group == 1) {
+          segments.add(scales[scaleIndex]);
+        } else if (group == 2) {
+          segments.add(dualScales[scaleIndex]);
+        } else if (group >= 3 && group <= 10) {
+          segments.add('${_integer(group)} ${pluralScales[scaleIndex]}');
+        } else {
+          segments.add('${_integer(group)} ${scales[scaleIndex]}');
+        }
       }
     }
     return segments.join(' و');

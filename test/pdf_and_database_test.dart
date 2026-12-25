@@ -1,33 +1,106 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:shipping_system/data/local_database.dart';
 import 'package:shipping_system/models/document_models.dart';
+import 'package:shipping_system/services/logo_image_helper.dart';
 import 'package:shipping_system/services/pdf_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('detects blank and NA placeholders accurately', () {
+    expect(PdfService.isBlankOrNa(''), isTrue);
+    expect(PdfService.isBlankOrNa('   '), isTrue);
+    expect(PdfService.isBlankOrNa('NA'), isTrue);
+    expect(PdfService.isBlankOrNa('n/a'), isTrue);
+    expect(PdfService.isBlankOrNa('N.A.'), isTrue);
+    expect(PdfService.isBlankOrNa('none'), isTrue);
+    expect(PdfService.isBlankOrNa('-'), isTrue);
+    expect(PdfService.isBlankOrNa('—'), isTrue);
+    expect(PdfService.isBlankOrNa('BL-001'), isFalse);
+
+    expect(PdfService.displayOrDash('NA'), '—');
+    expect(PdfService.displayOrDash('  '), '—');
+    expect(PdfService.displayOrDash(' 2026-0029 '), '2026-0029');
+  });
+
+  test('splits mixed Arabic and Latin runs cleanly', () {
+    final runs = PdfService.splitBidiRuns('NANSHA, CHINA نانشا، الصين');
+    expect(runs.length, 2);
+    expect(runs[0].isLtr, isTrue);
+    expect(runs[0].text, 'NANSHA, CHINA');
+    expect(runs[1].isLtr, isFalse);
+    expect(runs[1].text, ' نانشا، الصين');
+  });
+
+  test('trims large light margins from logo images', () {
+    final canvas = img.Image(width: 200, height: 120, numChannels: 4);
+    img.fill(canvas, color: img.ColorRgba8(248, 246, 244, 255));
+    img.fillRect(
+      canvas,
+      x1: 70,
+      y1: 35,
+      x2: 130,
+      y2: 85,
+      color: img.ColorRgba8(11, 37, 69, 255),
+    );
+    final raw = Uint8List.fromList(img.encodePng(canvas));
+    final trimmedBytes = LogoImageHelper.trimAndNormalizeLogo(raw);
+    final trimmed = img.decodeImage(trimmedBytes)!;
+
+    expect(trimmed.width, lessThan(80));
+    expect(trimmed.height, lessThan(70));
+    expect(trimmed.getPixel(0, 0).a, 0);
+  });
+
   test('generates a landscape shipping invoice PDF', () async {
     final bytes = await PdfService.invoice(
       const ShippingInvoice(
-        invoiceNumber: 'TEST-1',
-        invoiceDate: '03/11/2026',
-        customerName: 'عميل تجريبي',
-        billOfLadingNumber: 'BL-001',
+        invoiceNumber: '2026-0029',
+        invoiceDate: '25/12/2026',
+        customerName: 'AL AZZANY TRADING CENTER',
+        customerNumber: '2026-0453',
+        billOfLadingNumber: 'GGZ3338862',
+        releaseMethod: 'NA',
+        transportName: 'CMA CGM AMAZONIA',
+        voyageNumber: 'RX2090W19',
+        portOfLoading: 'NANSHA, CHINA نانشا، الصين',
+        portOfDischarge: 'ADEN, YEMEN - عدن، اليمن',
+        arrivalDate: '(حسب إشعار الوصول أو الموعد المتوقع)',
+        containerCount: '2X40HC + 3X20ST إجمالي 5 حاويات',
+        quantity: '6,544 ROLLS (رولات)',
+        weight: '137,640KG إجمالي البضاعة: 137.64 طن',
+        weightUnit: 'طن',
         currency: 'USD',
         chargeLines: [
           ChargeLine(
-            payee: 'أجور شحن',
-            description: 'رسوم الشحن',
-            amount: '120.00',
+            payee: 'أجور شحن حاويات 40 قدم',
+            description: 'أجور شحن حاويات 40 قدم 2 × \$ 8,621.00',
+            amount: '17242.00',
+          ),
+          ChargeLine(
+            payee: 'أجور شحن حاويات 20 قدم',
+            description: 'أجور شحن حاويات 20 قدم 3 × \$ 5,921.00',
+            amount: '17763.00',
           ),
         ],
       ),
       company: const CompanyProfile(
-        arabicName: 'شركة شحن تجريبية',
-        englishName: 'Test Shipping Co.',
-        logoPath: 'assets/images/company_mark.png',
+        arabicName: 'سيرام آيلند إنترناشونال لخدمات الشحن',
+        arabicCountry: 'اليمن',
+        arabicAddress: 'محافظة الحديدة',
+        arabicPhone: '731019102',
+        arabicFax: 'NA',
+        arabicPostBox: 'Sales@ceramshipping.com',
+        englishName: 'CERAM ISLAND INTERNATIONAL SHIPPING SERVICES',
+        englishCountry: 'Yemen',
+        englishAddress: 'Al Hodaydah',
+        englishPhone: '+967 731 019 102',
+        englishFax: 'NA',
+        englishExtraLine: 'Sales@ceramshipping.com',
       ),
     );
 
@@ -41,22 +114,34 @@ void main() {
   test('generates a landscape receipt PDF', () async {
     final bytes = await PdfService.receipt(
       const ReceiptVoucher(
-        receiptNumber: 'TEST-2',
-        receiptDate: '03/11/2026',
-        customerName: 'عميل تجريبي',
-        amount: '120.00',
-        bankName: 'البنك التجريبي',
+        receiptNumber: '2026-0014',
+        receiptDate: '25/12/2026',
+        bankNumber: 'NA',
+        customerName: 'AL AZZANY TRADING CENTER',
+        amount: '35005.00',
+        currency: 'USD',
+        bankName: 'بن حدير للصرافة',
         chequeNumber: 'CHK-10',
-        description: 'رسوم تحضير حاوية',
-        sourceInvoiceNumber: 'TEST-1',
+        referenceNumber: 'NA',
+        dueDate: '25/12/2026',
+        description: 'سداد فاتورة أجور الشحن رقم 2026-0029 (USD)',
+        sourceInvoiceNumber: '2026-0029',
       ),
       company: const CompanyProfile(
-        arabicName: 'شركة شحن تجريبية',
-        englishName: 'Test Shipping Co.',
-        logoPath: 'assets/images/company_mark.png',
+        arabicName: 'سيرام آيلند إنترناشونال لخدمات الشحن',
+        arabicCountry: 'اليمن',
+        arabicAddress: 'محافظة الحديدة',
+        arabicPhone: '731019102',
+        arabicFax: 'NA',
+        englishName: 'CERAM ISLAND INTERNATIONAL SHIPPING SERVICES',
+        englishCountry: 'Yemen',
+        englishAddress: 'Al Hodaydah',
+        englishPhone: '+967 731 019 102',
+        englishFax: 'NA',
+        email: 'Sales@ceramshipping.com',
         signature1Label: 'المستلم',
-        signature2Label: 'المحاسب',
-        signature3Label: '',
+        signature2Label: 'المراجع',
+        signature3Label: 'مدير الحسابات',
       ),
     );
 
@@ -85,6 +170,10 @@ void main() {
       const profile = CompanyProfile(
         arabicName: 'شركة قاعدة البيانات',
         englishName: 'Database Shipping Co.',
+        email: 'db@example.com',
+        website: 'www.example.com',
+        paymentDetails: 'بن حدير للصرافة',
+        invoiceSignatureLabel: 'المحاسب',
       );
 
       await database.saveInvoice(invoice);
@@ -97,10 +186,10 @@ void main() {
         (await database.recentReceipts()).single.sourceInvoiceNumber,
         'DB-1',
       );
-      expect(
-        (await database.getCompanyProfile()).arabicName,
-        'شركة قاعدة البيانات',
-      );
+      final savedProfile = await database.getCompanyProfile();
+      expect(savedProfile.arabicName, 'شركة قاعدة البيانات');
+      expect(savedProfile.email, 'db@example.com');
+      expect(savedProfile.invoiceSignatureLabel, 'المحاسب');
     } finally {
       await database.close();
     }

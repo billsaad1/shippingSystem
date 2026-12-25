@@ -1,9 +1,10 @@
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
 import '../data/local_database.dart';
 import '../models/document_models.dart';
+import '../services/logo_image_helper.dart';
 import 'company_settings_screen.dart';
 import 'customer_accounts_screen.dart';
 import 'document_forms.dart';
@@ -21,6 +22,7 @@ class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
   late final ValueNotifier<ShippingInvoice?> _invoiceToImport;
   CompanyProfile _companyProfile = const CompanyProfile.defaults();
+  Uint8List? _logoBytes;
 
   @override
   void initState() {
@@ -32,9 +34,26 @@ class _AppShellState extends State<AppShell> {
   Future<void> _loadCompanyProfile() async {
     try {
       final profile = await widget.database.getCompanyProfile();
-      if (mounted) setState(() => _companyProfile = profile);
+      final logoBytes = await LogoImageHelper.loadTrimmedFile(profile.logoPath);
+      if (mounted) {
+        setState(() {
+          _companyProfile = profile;
+          _logoBytes = logoBytes;
+        });
+      }
     } catch (_) {
-      // Keep the blank defaults available if a profile row cannot be read.
+      // Keep the default profile and bundled CERAM logo if a profile row cannot be read.
+    }
+  }
+
+  Future<void> _handleCompanySaved(CompanyProfile profile) async {
+    PaintingBinding.instance.imageCache.clear();
+    final logoBytes = await LogoImageHelper.loadTrimmedFile(profile.logoPath);
+    if (mounted) {
+      setState(() {
+        _companyProfile = profile;
+        _logoBytes = logoBytes;
+      });
     }
   }
 
@@ -63,6 +82,7 @@ class _AppShellState extends State<AppShell> {
           _SideNavigation(
             selectedIndex: _selectedIndex,
             companyProfile: _companyProfile,
+            logoBytes: _logoBytes,
             onSelect: (index) => setState(() => _selectedIndex = index),
           ),
           Expanded(
@@ -84,8 +104,7 @@ class _AppShellState extends State<AppShell> {
                       if (_selectedIndex == 2)
                         CompanySettingsScreen(
                           database: widget.database,
-                          onSaved: (profile) =>
-                              setState(() => _companyProfile = profile),
+                          onSaved: (profile) => _handleCompanySaved(profile),
                         )
                       else
                         const SizedBox.shrink(),
@@ -109,41 +128,41 @@ class _SideNavigation extends StatelessWidget {
   const _SideNavigation({
     required this.selectedIndex,
     required this.companyProfile,
+    required this.logoBytes,
     required this.onSelect,
   });
 
   final int selectedIndex;
   final CompanyProfile companyProfile;
+  final Uint8List? logoBytes;
   final ValueChanged<int> onSelect;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: 235,
-      color: const Color(0xFF153A5B),
+      color: const Color(0xFF0B2545),
       child: SafeArea(
         child: Column(
           children: [
             const SizedBox(height: 20),
             Container(
-              width: 68,
-              height: 68,
-              padding: const EdgeInsets.all(7),
+              width: 96,
+              height: 82,
+              padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(14),
               ),
-              child:
-                  companyProfile.logoPath.trim().isNotEmpty &&
-                      File(companyProfile.logoPath).existsSync()
-                  ? Image.file(
-                      File(companyProfile.logoPath),
+              child: logoBytes != null
+                  ? Image.memory(
+                      logoBytes!,
                       fit: BoxFit.contain,
+                      gaplessPlayback: true,
                     )
-                  : const Icon(
-                      Icons.local_shipping_outlined,
-                      color: Color(0xFF153A5B),
-                      size: 38,
+                  : Image.asset(
+                      'assets/images/company_mark.png',
+                      fit: BoxFit.contain,
                     ),
             ),
             const SizedBox(height: 12),
@@ -284,7 +303,7 @@ class _TopBar extends StatelessWidget {
               style: const TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF173A59),
+                color: Color(0xFF0B2545),
               ),
             ),
           ),

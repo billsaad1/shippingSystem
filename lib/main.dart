@@ -16,7 +16,7 @@ class ShippingSystemApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF153A5B);
+    const navy = Color(0xFF0B2545);
     return MaterialApp(
       title: 'نظام الشحن',
       debugShowCheckedModeBanner: false,

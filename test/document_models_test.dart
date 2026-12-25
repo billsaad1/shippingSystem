@@ -49,7 +49,11 @@ void main() {
       const profile = CompanyProfile(
         arabicName: 'شركة جديدة',
         englishName: 'New Shipping Co.',
+        email: 'sales@example.com',
+        website: 'www.example.com',
+        paymentDetails: 'بن حدير للصرافة',
         logoPath: r'C:\company\logo.png',
+        invoiceSignatureLabel: 'المحاسب / الختم',
         signature1Label: 'المستلم',
         signature2Label: 'المحاسب',
         signature3Label: '',
@@ -61,8 +65,22 @@ void main() {
 
       expect(restored.arabicName, profile.arabicName);
       expect(restored.englishName, profile.englishName);
+      expect(restored.email, 'sales@example.com');
+      expect(restored.website, 'www.example.com');
+      expect(restored.paymentDetails, 'بن حدير للصرافة');
+      expect(restored.invoiceSignatureLabel, 'المحاسب / الختم');
       expect(restored.logoPath, profile.logoPath);
       expect(restored.receiptSignatureLabels, ['المستلم', 'المحاسب', '']);
+    });
+
+    test('provides defaults when loading legacy company profile JSON', () {
+      final restored = CompanyProfile.fromJson({'arabicName': 'شركة قديمة'});
+
+      expect(restored.arabicName, 'شركة قديمة');
+      expect(restored.email, '');
+      expect(restored.website, 'www.ceramshipping.com');
+      expect(restored.paymentDetails, 'بن حدير للصرافة');
+      expect(restored.invoiceSignatureLabel, 'التوقيع والختم / المحاسب');
     });
 
     test('round-trips the source invoice number on a receipt', () {
@@ -95,8 +113,18 @@ void main() {
       expect(words, contains('سنت'));
     });
 
-    test('handles formatted decimal input in the model parser', () {
+    test('uses natural Arabic grammar for thousand scales', () {
+      expect(AmountToWordsArabic.convert(1000, 'USD'), 'فقط ألف دولار أمريكي لا غير');
+      expect(AmountToWordsArabic.convert(2000, 'USD'), 'فقط ألفان دولار أمريكي لا غير');
+      expect(
+        AmountToWordsArabic.convert(35005, 'USD'),
+        'فقط خمسة وثلاثون ألف وخمسة دولار أمريكي لا غير',
+      );
+    });
+
+    test('handles formatted and Arabic-Indic decimal input in parseAmount', () {
       expect(parseAmount('34,484.00'), 34484);
+      expect(parseAmount('١٢٬٣٤٥٫٥٠'), 12345.5);
     });
   });
 }

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../data/local_database.dart';
 import '../models/document_models.dart';
+import '../services/logo_image_helper.dart';
 
 class CompanySettingsScreen extends StatefulWidget {
   const CompanySettingsScreen({
@@ -27,6 +29,7 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
   bool _loading = true;
   bool _busy = false;
   String _logoPath = '';
+  Uint8List? _logoPreviewBytes;
 
   static const _arabicFields = [
     _SettingsField('arabicName', 'اسم الشركة'),
@@ -48,12 +51,19 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
     _SettingsField('englishExtraLine', 'Extra line', english: true),
   ];
 
+  static const _contactPaymentFields = [
+    _SettingsField('email', 'البريد الإلكتروني', english: true),
+    _SettingsField('website', 'الموقع الإلكتروني', english: true),
+    _SettingsField('paymentDetails', 'بيانات السداد في الفاتورة'),
+  ];
+
   static const _documentFields = [
     _SettingsField('invoiceTitle', 'عنوان الفاتورة'),
     _SettingsField('receiptTitle', 'عنوان السند'),
   ];
 
   static const _signatureFields = [
+    _SettingsField('invoiceSignatureLabel', 'توقيع الفاتورة'),
     _SettingsField('signature1Label', 'التوقيع الأول'),
     _SettingsField('signature2Label', 'التوقيع الثاني'),
     _SettingsField('signature3Label', 'التوقيع الثالث'),
@@ -65,6 +75,7 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
     final keys = <String>{
       ..._arabicFields.map((field) => field.key),
       ..._englishFields.map((field) => field.key),
+      ..._contactPaymentFields.map((field) => field.key),
       ..._documentFields.map((field) => field.key),
       ..._signatureFields.map((field) => field.key),
     };
@@ -85,10 +96,14 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
   Future<void> _loadProfile() async {
     try {
       final profile = await widget.database.getCompanyProfile();
+      final previewBytes = await LogoImageHelper.loadTrimmedFile(
+        profile.logoPath,
+      );
       if (!mounted) return;
       _fillControllers(profile);
       setState(() {
         _logoPath = profile.logoPath;
+        _logoPreviewBytes = previewBytes;
         _loading = false;
       });
     } catch (error) {
@@ -114,8 +129,12 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
       'englishFax': profile.englishFax,
       'englishPostBox': profile.englishPostBox,
       'englishExtraLine': profile.englishExtraLine,
+      'email': profile.email,
+      'website': profile.website,
+      'paymentDetails': profile.paymentDetails,
       'invoiceTitle': profile.invoiceTitle,
       'receiptTitle': profile.receiptTitle,
+      'invoiceSignatureLabel': profile.invoiceSignatureLabel,
       'signature1Label': profile.signature1Label,
       'signature2Label': profile.signature2Label,
       'signature3Label': profile.signature3Label,
@@ -140,9 +159,13 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
     englishFax: _value('englishFax'),
     englishPostBox: _value('englishPostBox'),
     englishExtraLine: _value('englishExtraLine'),
+    email: _value('email'),
+    website: _value('website'),
+    paymentDetails: _value('paymentDetails'),
     invoiceTitle: _value('invoiceTitle'),
     receiptTitle: _value('receiptTitle'),
     logoPath: _logoPath,
+    invoiceSignatureLabel: _value('invoiceSignatureLabel'),
     signature1Label: _value('signature1Label'),
     signature2Label: _value('signature2Label'),
     signature3Label: _value('signature3Label'),
@@ -192,12 +215,31 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
     try {
       final directory = Directory(LocalDatabase.applicationDataPath());
       await directory.create(recursive: true);
-      final targetPath = p.join(directory.path, 'company_logo$extension');
-      final bytes = await selected.readAsBytes();
-      await File(targetPath).writeAsBytes(bytes, flush: true);
+      final rawBytes = await selected.readAsBytes();
+      final normalizedBytes = LogoImageHelper.trimAndNormalizeLogo(rawBytes);
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final targetPath = p.join(directory.path, 'company_logo_$timestamp.png');
+      await File(targetPath).writeAsBytes(normalizedBytes, flush: true);
+
+      // Best-effort cleanup of older logo files in the app data folder.
+      try {
+        for (final entity in directory.listSync()) {
+          if (entity is File &&
+              entity.path != targetPath &&
+              p.basename(entity.path).startsWith('company_logo')) {
+            await entity.delete();
+          }
+        }
+      } catch (_) {}
+
+      LogoImageHelper.clearCache();
+      PaintingBinding.instance.imageCache.clear();
       if (!mounted) return;
-      setState(() => _logoPath = targetPath);
-      _showMessage('تم اختيار شعار الشركة');
+      setState(() {
+        _logoPath = targetPath;
+        _logoPreviewBytes = normalizedBytes;
+      });
+      _showMessage('تم اختيار شعار الشركة وقص الحواف تلقائيًا');
     } catch (error) {
       if (mounted) _showMessage('تعذر حفظ الشعار محليًا: $error', error: true);
     } finally {
@@ -207,7 +249,12 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
 
   void _removeLogo() {
     if (_busy) return;
-    setState(() => _logoPath = '');
+    LogoImageHelper.clearCache();
+    PaintingBinding.instance.imageCache.clear();
+    setState(() {
+      _logoPath = '';
+      _logoPreviewBytes = null;
+    });
   }
 
   void _showMessage(String message, {bool error = false}) {
@@ -226,7 +273,7 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('إعدادات الشركة'),
-          backgroundColor: const Color(0xFF153A5B),
+          backgroundColor: const Color(0xFF0B2545),
           foregroundColor: Colors.white,
         ),
         body: _loading
@@ -247,6 +294,11 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
                             _section('الترويسة العربية', _arabicFields),
                             const SizedBox(height: 16),
                             _section('الترويسة الإنجليزية', _englishFields),
+                            const SizedBox(height: 16),
+                            _section(
+                              'التواصل وبيانات السداد',
+                              _contactPaymentFields,
+                            ),
                             const SizedBox(height: 16),
                             _section('عناوين المستندات', _documentFields),
                             const SizedBox(height: 16),
@@ -283,17 +335,17 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
   }
 
   Widget _introCard() => Card(
-    color: const Color(0xFFEAF2F7),
+    color: const Color(0xFFF3F6FA),
     child: const Padding(
       padding: EdgeInsets.all(16),
       child: Row(
         children: [
-          Icon(Icons.info_outline, color: Color(0xFF153A5B)),
+          Icon(Icons.info_outline, color: Color(0xFF0B2545)),
           SizedBox(width: 12),
           Expanded(
             child: Text(
-              'تُستخدم هذه البيانات في ترويسة الفواتير وسندات القبض والتوقيعات. تُحفظ الإعدادات والشعار على هذا الجهاز فقط.',
-              style: TextStyle(color: Color(0xFF173A59)),
+              'تُستخدم هذه البيانات في ترويسة الفواتير وسندات القبض وبيانات السداد والتوقيعات. الحقول الفارغة أو التي تحتوي على NA (مثل الفاكس) تُخفى تلقائيًا في ملفات PDF.',
+              style: TextStyle(color: Color(0xFF0B2545)),
             ),
           ),
         ],
@@ -310,7 +362,7 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
           Text(
             title,
             style: const TextStyle(
-              color: Color(0xFF173A59),
+              color: Color(0xFF0B2545),
               fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
@@ -391,8 +443,8 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
                         if (_logoPath.isNotEmpty)
                           TextButton.icon(
                             onPressed: _busy ? null : _removeLogo,
-                            icon: const Icon(Icons.delete_outline),
-                            label: const Text('إزالة الشعار'),
+                            icon: const Icon(Icons.restore_outlined),
+                            label: const Text('استعادة الشعار الافتراضي'),
                           ),
                       ],
                     ),
@@ -407,24 +459,30 @@ class _CompanySettingsScreenState extends State<CompanySettingsScreen> {
   );
 
   Widget _logoPreview() {
-    final hasLogo = _logoPath.isNotEmpty && File(_logoPath).existsSync();
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFFF3F6F8),
-        border: Border.all(color: const Color(0xFFD7E0E7)),
+        color: Colors.white,
+        border: Border.all(color: const Color(0xFFB8C7D9)),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: hasLogo
-          ? ClipRRect(
-              borderRadius: BorderRadius.circular(11),
-              child: Image.file(
-                File(_logoPath),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: _logoPreviewBytes != null
+            ? Image.memory(
+                _logoPreviewBytes!,
                 fit: BoxFit.contain,
+                gaplessPlayback: true,
                 errorBuilder: (context, error, stackTrace) =>
-                    const _EmptyLogo(),
+                    Image.asset(
+                      'assets/images/company_mark.png',
+                      fit: BoxFit.contain,
+                    ),
+              )
+            : Image.asset(
+                'assets/images/company_mark.png',
+                fit: BoxFit.contain,
               ),
-            )
-          : const _EmptyLogo(),
+      ),
     );
   }
 }
@@ -435,13 +493,4 @@ class _SettingsField {
   final String key;
   final String label;
   final bool english;
-}
-
-class _EmptyLogo extends StatelessWidget {
-  const _EmptyLogo();
-
-  @override
-  Widget build(BuildContext context) => const Center(
-    child: Icon(Icons.business_outlined, size: 48, color: Color(0xFF9AAAB7)),
-  );
 }

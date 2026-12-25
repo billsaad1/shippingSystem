@@ -169,9 +169,31 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (context) =>
-          _PdfPreviewDialog(bytes: bytes, title: 'معاينة فاتورة الشحن'),
+      builder: (context) => _PdfPreviewDialog(
+        bytes: bytes,
+        title: 'معاينة فاتورة الشحن',
+        onPrint: () => _print(),
+        onSavePdf: () => _savePdf(),
+      ),
     );
+  }
+
+  void _resetForm() {
+    for (final entry in _fields.entries) {
+      entry.value.clear();
+    }
+    _fields['invoiceDate']!.text = _today();
+    _fields['weightUnit']!.text = 'طن';
+    for (final line in _charges) {
+      line.dispose();
+    }
+    _charges.clear();
+    _addCharge();
+    setState(() {
+      _currency = 'USD';
+      _customerId = null;
+    });
+    _formKey.currentState?.reset();
   }
 
   Future<void> _savePdf() async {
@@ -282,6 +304,11 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       title: 'بيانات الفاتورة',
       subtitle: 'أدخل بيانات الشحنة ثم راجع الفاتورة قبل طباعتها أو حفظها PDF.',
       actions: [
+        TextButton.icon(
+          onPressed: _busy ? null : _resetForm,
+          icon: const Icon(Icons.note_add_outlined),
+          label: const Text('فاتورة جديدة'),
+        ),
         OutlinedButton.icon(
           onPressed: _busy ? null : _openSaved,
           icon: const Icon(Icons.folder_open_outlined),
@@ -523,7 +550,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
         ),
         style: TextStyle(
           fontWeight: emphasize ? FontWeight.w700 : FontWeight.w500,
-          color: emphasize ? const Color(0xFF153A5B) : null,
+          color: emphasize ? const Color(0xFF0B2545) : null,
         ),
       );
 
@@ -701,9 +728,27 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (context) =>
-          _PdfPreviewDialog(bytes: bytes, title: 'معاينة سند القبض'),
+      builder: (context) => _PdfPreviewDialog(
+        bytes: bytes,
+        title: 'معاينة سند القبض',
+        onPrint: () => _print(),
+        onSavePdf: () => _savePdf(),
+      ),
     );
+  }
+
+  void _resetForm() {
+    _updatingWords = true;
+    for (final controller in _fields.values) {
+      controller.clear();
+    }
+    _fields['receiptDate']!.text = _today();
+    _updatingWords = false;
+    setState(() {
+      _currency = 'USD';
+      _customerId = null;
+    });
+    _formKey.currentState?.reset();
   }
 
   Future<void> _savePdf() async {
@@ -801,12 +846,17 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
       'description': data.description,
       'sourceInvoiceNumber': data.sourceInvoiceNumber,
     };
+    _updatingWords = true;
     setState(() {
       _currency = data.currency;
       _customerId = data.customerId;
     });
     for (final entry in values.entries) {
       _fields[entry.key]!.text = entry.value;
+    }
+    _updatingWords = false;
+    if (data.amountInWords.trim().isEmpty) {
+      _updateAmountWords();
     }
   }
 
@@ -816,6 +866,11 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
       title: 'بيانات سند القبض',
       subtitle: 'أدخل بيانات الشيك والمبلغ المستلم، وسيتم تحويل المبلغ إلى كلمات تلقائيًا.',
       actions: [
+        TextButton.icon(
+          onPressed: _busy ? null : _resetForm,
+          icon: const Icon(Icons.note_add_outlined),
+          label: const Text('سند جديد'),
+        ),
         OutlinedButton.icon(
           onPressed: _busy ? null : _openSaved,
           icon: const Icon(Icons.folder_open_outlined),
@@ -896,7 +951,7 @@ class _ReceiptFormScreenState extends State<ReceiptFormScreen> {
               ]),
             ),
             _FormSection(
-              title: 'بيانات الشيك',
+              title: 'بيانات البنك / الشيك / الحوالة',
               icon: Icons.account_balance_outlined,
               child: _formGrid([
                 _input('اسم البنك', 'bankName'),
@@ -1112,7 +1167,7 @@ class _FormSection extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, color: const Color(0xFF2F668C), size: 19),
+              Icon(icon, color: const Color(0xFF0B2545), size: 19),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -1152,10 +1207,17 @@ Widget _formGrid(List<Widget> fields) => LayoutBuilder(
 );
 
 class _PdfPreviewDialog extends StatelessWidget {
-  const _PdfPreviewDialog({required this.bytes, required this.title});
+  const _PdfPreviewDialog({
+    required this.bytes,
+    required this.title,
+    this.onPrint,
+    this.onSavePdf,
+  });
 
   final Uint8List bytes;
   final String title;
+  final VoidCallback? onPrint;
+  final VoidCallback? onSavePdf;
 
   @override
   Widget build(BuildContext context) {
@@ -1176,9 +1238,37 @@ class _PdfPreviewDialog extends StatelessWidget {
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 16,
+                        color: Color(0xFF0B2545),
                       ),
                     ),
                   ),
+                  if (onPrint != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          onPrint!();
+                        },
+                        icon: const Icon(Icons.print_outlined, size: 18),
+                        label: const Text('طباعة'),
+                      ),
+                    ),
+                  if (onSavePdf != null)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          onSavePdf!();
+                        },
+                        icon: const Icon(
+                          Icons.picture_as_pdf_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('حفظ PDF'),
+                      ),
+                    ),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close),
